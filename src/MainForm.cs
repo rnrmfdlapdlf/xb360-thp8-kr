@@ -27,7 +27,7 @@ namespace THP8KoreanPatcher
         public MainForm()
         {
             UiTheme.LoadFonts(Path.Combine(AssetsRoot, "Fonts"));
-            Text = "토니 호크 프로젝트 8 한글 패치";
+            Text = "토니 호크의 프로젝트 8 한글 패치";
             Font = new Font("Malgun Gothic", 9F, FontStyle.Regular, GraphicsUnit.Point);
             BackColor = UiTheme.PageBackground; ForeColor = UiTheme.Text;
             Size = new Size(1100, 664);
@@ -175,7 +175,7 @@ namespace THP8KoreanPatcher
             bool idle = !working;
             foreach (var option in new[] { outputIso, outputGod, outputXex }) option.Enabled = idle;
             if (source != null && source.Exists()) { sourceLabel.Text = "[" + source.KindLabel + "]  " + source.DisplayName; sourceLabel.State = StatusState.Ready; }
-            else { sourceLabel.Text = "(필수) 토니 호크 프로젝트 8 원본"; sourceLabel.State = StatusState.Missing; }
+            else { sourceLabel.Text = "(필수) 토니 호크의 프로젝트 8 원본"; sourceLabel.State = StatusState.Missing; }
             patchButton.Enabled = idle && source != null && source.Exists() && (outputIso.Checked || outputGod.Checked || outputXex.Checked);
         }
 
@@ -225,7 +225,7 @@ namespace THP8KoreanPatcher
                 catch (IOException e) { AppendStatus(e.Message); continue; }
                 catch (InvalidDataException e) { AppendStatus(e.Message); continue; }
                 catch (UnauthorizedAccessException e) { AppendStatus(e.Message); continue; }
-                if (!ok) { AppendStatus("토니 호크 프로젝트 8 원본이 아닙니다: [" + candidate.KindLabel + "] " + candidate.DisplayName); continue; }
+                if (!ok) { AppendStatus("토니 호크의 프로젝트 8 원본이 아닙니다: [" + candidate.KindLabel + "] " + candidate.DisplayName); continue; }
                 source = candidate;
                 AppendStatus("원본(" + candidate.KindLabel + ")을 선택했습니다: " + candidate.DisplayName + "  [한글 패치] 버튼을 눌러 주세요.");
                 break;

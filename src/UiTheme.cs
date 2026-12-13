@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace THP8KoreanPatcher
 {
-    // 토니 호크 프로젝트 8 메인 메뉴 모양: 하늘 배경, 붉은 띠(상단 바), 크림색 찢어진 종이 메뉴(창),
+    // 토니 호크의 프로젝트 8 메인 메뉴 모양: 하늘 배경, 붉은 띠(상단 바), 크림색 찢어진 종이 메뉴(창),
     // 어두운 붉은 제목 띠, 붉은 선택 붓질(버튼), 게임 버튼 그림(A·B), P8 별.
     // 그림은 모두 게임 원본에서 만든다(scripts\render_patcher_theme.py → src\Resources). 배치는 imas 패처와 같다.
     internal static class UiTheme
@@ -218,7 +218,7 @@ namespace THP8KoreanPatcher
         protected override void OnPaintBackground(PaintEventArgs e) { UiTheme.PaintSpaceFor(this, e.Graphics); }
     }
 
-    // 상단 바: 메인 메뉴의 붉은 띠 + P8 별 + "토니 호크 프로젝트 8 한글패치" + 띠 아래 파랑·빨강 줄
+    // 상단 바: 메인 메뉴의 붉은 띠 + P8 별 + "토니 호크의 프로젝트 8 한글패치" + 띠 아래 파랑·빨강 줄
     internal sealed class TopBar : Control
     {
         private readonly string version;
@@ -242,7 +242,7 @@ namespace THP8KoreanPatcher
             Image ring = UiTheme.Picture("ring.png");
             float x = 22F;
             if (ring != null) { g.DrawImage(ring, new RectangleF(x - 4F, (barHeight - 46F) / 2F, 46F, 46F)); x += 48F; }
-            const string title = "토니 호크 프로젝트 8 한글패치";
+            const string title = "토니 호크의 프로젝트 8 한글패치";
             SizeF size = g.MeasureString(title, titleFont);
             float top = (barHeight - size.Height) / 2F;
             using (var format = new StringFormat(StringFormat.GenericDefault))

@@ -22,7 +22,7 @@ namespace THP8KoreanPatcher
         public PatchTool[] tools;
     }
 
-    // 토니 호크 프로젝트 8 (Xbox 360) 디스크 1장을 패치한다.
+    // 토니 호크의 프로젝트 8 (Xbox 360) 디스크 1장을 패치한다.
     // 원본의 모든 파일을 작업 폴더로 꺼내고, 바뀐 파일만 xdelta로 바꾼 뒤(원본·결과 해시 확인) ISO/GOD/XEX로 만든다.
     public sealed class XboxPatchEngine
     {
@@ -33,7 +33,7 @@ namespace THP8KoreanPatcher
         // 배포본에 넣은 검증된 도구의 해시. 변환이 실패했을 때만 비교해서 참고 사항으로 알린다.
         internal const string Iso2GodHash = "1459fcf8ff5a89e039b02c68c06b006b7a036f3b1ca237c2d7e03d61bd211d47", XexToolHash = "d93c1b814ad6ff124834f4235bf8aac9f09dba8d69c335ebecc8d6efe8d5a062";
         internal const string TitleId = "415607DD";
-        private const string GameName = "토니 호크 프로젝트 8";
+        private const string GameName = "토니 호크의 프로젝트 8";
 
         public XboxPatchEngine(Action<int> report, Action<string> message, string toolRoot = null)
         { progress = new MonotonicProgress(report); this.message = message ?? delegate { }; this.toolRoot = toolRoot; }
