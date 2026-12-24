@@ -1,4 +1,4 @@
-﻿param([switch]$Assets,[string]$Python='python')
+﻿param([switch]$Assets,[switch]$Options,[string]$Python='python')
 # 패처 빌드. -Assets: 원본 추출본과 패치 결과 XEX 트리로 차분·매니페스트를 다시 만든다.
 $ErrorActionPreference='Stop'
 $project=$PSScriptRoot
@@ -6,8 +6,13 @@ $root=Split-Path -Parent $project
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $xboxAssets=Join-Path $project 'Assets\Xbox360'
 if($Assets){
-  & $Python -I (Join-Path $root 'scripts\make_assets.py') (Join-Path $root 'extract') (Join-Path $root 'work\out\TH8_KO_v10_XEX') $project (Join-Path $xboxAssets 'tools\xdelta3.exe') ('v'+(Get-Date -Format 'yyMMdd'))
+  & $Python -I (Join-Path $root 'scripts\make_assets.py') (Join-Path $root 'extract') (Join-Path $root 'work\out\TH8_KO_v22_XEX') $project (Join-Path $xboxAssets 'tools\xdelta3.exe') ('v'+(Get-Date -Format 'yyMMdd'))
   if($LASTEXITCODE -ne 0){throw 'asset generation failed'}
+}
+# 선택 패치(치트 옵션) 차분. 한글 패치 차분은 그대로 두고 이것만 다시 만들 수 있다: -Options
+if($Assets -or $Options){
+  & $Python (Join-Path $root 'scripts\make_option_assets.py') (Join-Path $root 'extract') $project (Join-Path $xboxAssets 'tools\xdelta3.exe') (Join-Path $root 'work\out\TH8_KO_v22_XEX') (Join-Path $root 'work\out\TH8_KO_v22_CHEATS_XEX')
+  if($LASTEXITCODE -ne 0){throw 'option asset generation failed'}
 }
 $manifest=Join-Path $xboxAssets 'manifest.json'
 if(!(Test-Path -LiteralPath $manifest)){throw 'Assets\Xbox360\manifest.json is missing. Run build.ps1 -Assets.'}

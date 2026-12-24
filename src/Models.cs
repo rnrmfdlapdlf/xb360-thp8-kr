@@ -24,6 +24,7 @@ namespace THP8KoreanPatcher
         public static readonly Encoding Utf8 = new UTF8Encoding(false, true);
         public static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
         public static string Hash(byte[] bytes) { using (var h = SHA256.Create()) return Hex(h.ComputeHash(bytes)); }
+        public static string HashStream(Stream stream) { using (var h = SHA256.Create()) return Hex(h.ComputeHash(stream)); }
         public static string HashFile(string path) { using (var f = File.OpenRead(path)) return HashRange(f, 0, f.Length, null); }
         public static string HashRange(Stream stream, long offset, long length, Action<long> progress)
         {

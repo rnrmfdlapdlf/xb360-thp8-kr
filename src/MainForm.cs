@@ -11,7 +11,7 @@ namespace THP8KoreanPatcher
     public sealed class MainForm : Form
     {
         private const string HomePageUrl = "https://rnrmfdlapdlf.github.io/";
-        // 치트는 아직 패치에 넣지 않았다: 치트 구역에서 치트 코드 페이지로 연결한다.
+        // 게임에 원래 있는 치트 코드는 패치하지 않고 페이지로 연결한다.
         private const string CheatPageUrl = "https://gamefaqs.gamespot.com/xbox360/932714-tony-hawks-project-8/cheats";
         private static readonly string AssetsRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
 
@@ -19,7 +19,7 @@ namespace THP8KoreanPatcher
         private readonly TextBox log = new TextBox();
         private BadgeLink homePage;
         private StatusLabel sourceLabel;
-        private CheckBox outputIso, outputGod, outputXex;
+        private CheckBox outputIso, outputGod, outputXex, gameCheats, noTattoos;
         private MenuBarButton patchButton;
         private XboxSource source;
         private bool working;
@@ -127,7 +127,7 @@ namespace THP8KoreanPatcher
         private Control BuildOptionsPanel()
         {
             WinPanel panel = new WinPanel("패치 옵션", "win-middle.png") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 10, 8) };
-            // 표준 배치(imas·SO4): 치트 구역, 구분선, 출력 형식 구역. 치트 항목은 아직 없어 치트 코드 페이지 링크만 둔다.
+            // 표준 배치(imas·SO4): 치트 구역, 구분선, 출력 형식 구역.
             TableLayoutPanel layout = InnerLayout();
             const float sectionHeight = 34F, optionHeight = 30F, sectionSpace = 14F;
             const int cheatRows = 3;
@@ -145,7 +145,9 @@ namespace THP8KoreanPatcher
                 try { Process.Start(CheatPageUrl); }
                 catch (Exception ex) { AppendStatus("치트 코드 페이지를 열 수 없습니다: " + CheatPageUrl + Environment.NewLine + ex.Message); }
             };
-            layout.Controls.Add(cheats, 0, 1);
+            layout.Controls.Add(gameCheats = CreateOption("게임 내 치트 추가 (포인트 2배, 시간제한 없음)"), 0, 1);
+            layout.Controls.Add(noTattoos = CreateOption("플레이어 타투 제거"), 0, 2);
+            layout.Controls.Add(cheats, 0, 3);
             layout.Controls.Add(new SectionHeading("출력 형식", (int)sectionSpace) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 4) }, 0, 1 + cheatRows);
             // 출력 형식은 여러 개를 함께 고를 수 있다.
             layout.Controls.Add(outputIso = CreateOption("ISO"), 0, 2 + cheatRows); outputIso.Checked = true;
@@ -173,7 +175,7 @@ namespace THP8KoreanPatcher
         private void RefreshState()
         {
             bool idle = !working;
-            foreach (var option in new[] { outputIso, outputGod, outputXex }) option.Enabled = idle;
+            foreach (var option in new[] { outputIso, outputGod, outputXex, gameCheats, noTattoos }) option.Enabled = idle;
             if (source != null && source.Exists()) { sourceLabel.Text = "[" + source.KindLabel + "]  " + source.DisplayName; sourceLabel.State = StatusState.Ready; }
             else { sourceLabel.Text = "(필수) 토니 호크의 프로젝트 8 원본"; sourceLabel.State = StatusState.Missing; }
             patchButton.Enabled = idle && source != null && source.Exists() && (outputIso.Checked || outputGod.Checked || outputXex.Checked);
@@ -238,7 +240,7 @@ namespace THP8KoreanPatcher
         private async Task Install()
         {
             var selected = source;
-            var outputs = new XboxPatchEngine.Outputs { Iso = outputIso.Checked, God = outputGod.Checked, Xex = outputXex.Checked };
+            var outputs = new XboxPatchEngine.Outputs { Iso = outputIso.Checked, God = outputGod.Checked, Xex = outputXex.Checked, NoTattoos = noTattoos.Checked, GameCheats = gameCheats.Checked };
             if (!outputs.Any) { AppendStatus("출력 형식을 하나 이상 선택해 주세요."); return; }
             working = true; progress.Value = 0; RefreshState();
             AppendStatus("한글 패치를 시작합니다. 원본은 바꾸지 않고 원본 옆에 결과를 만듭니다.");

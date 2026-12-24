@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -12,6 +13,9 @@ namespace THP8KoreanPatcher
         public string path, sha256, target_sha256, delta, delta_sha256;
         public long size, target_size;
     }
+    // 선택 패치(치트 옵션). replace=true: 한글 패치 파일 대신 쓸 파일(형식은 한글 패치와 같다).
+    // replace=false: 추가로 바꿀 파일. size·sha256은 원본 파일, target_*와 delta는 압축을 푼 내용 기준이다.
+    public sealed class PatchOption { public string id; public bool replace; public PatchFile[] files; }
     public sealed class PatchTool { public string path, sha256; }
     public sealed class PatchManifest
     {
@@ -19,6 +23,7 @@ namespace THP8KoreanPatcher
         public string version, title_id, xex_sha256;
         public long xex_size;
         public PatchFile[] files;
+        public PatchOption[] options;
         public PatchTool[] tools;
     }
 
@@ -33,12 +38,14 @@ namespace THP8KoreanPatcher
         // 배포본에 넣은 검증된 도구의 해시. 변환이 실패했을 때만 비교해서 참고 사항으로 알린다.
         internal const string Iso2GodHash = "1459fcf8ff5a89e039b02c68c06b006b7a036f3b1ca237c2d7e03d61bd211d47", XexToolHash = "d93c1b814ad6ff124834f4235bf8aac9f09dba8d69c335ebecc8d6efe8d5a062";
         internal const string TitleId = "415607DD";
+        internal const string NoTattoos = "no_tattoos", GameCheats = "game_cheats";
+        private const string CompressedRoot = "DATA/COMPRESSED/", TocPath = CompressedRoot + "compress.toc.xen";
         private const string GameName = "토니 호크의 프로젝트 8";
 
         public XboxPatchEngine(Action<int> report, Action<string> message, string toolRoot = null)
         { progress = new MonotonicProgress(report); this.message = message ?? delegate { }; this.toolRoot = toolRoot; }
 
-        public sealed class Outputs { public bool Iso, God, Xex; public bool Any { get { return Iso || God || Xex; } } }
+        public sealed class Outputs { public bool Iso, God, Xex, NoTattoos, GameCheats; public bool Any { get { return Iso || God || Xex; } } }
 
         internal static string SafePath(string root, string name)
         {
@@ -56,7 +63,13 @@ namespace THP8KoreanPatcher
             Storage.Require(plan != null && plan.schema == 1 && plan.title_id == TitleId && plan.file_count > 0 && plan.xex_size > 0 && Hash(plan.xex_sha256), "패치 목록이 잘못되었습니다.");
             Storage.Require(plan.files != null && plan.files.Length > 0 && plan.files.All(f => f != null), "패치 파일 목록이 잘못되었습니다.");
             Storage.Require(plan.files.Select(f => f.path).Distinct(StringComparer.OrdinalIgnoreCase).Count() == plan.files.Length, "패치 파일 목록이 중복되었습니다.");
-            foreach (var f in plan.files)
+            Storage.Require(plan.options != null && plan.options.All(o => o != null && !string.IsNullOrEmpty(o.id) && o.files != null && o.files.Length > 0 && o.files.All(f => f != null && f.path != null && f.path.StartsWith(CompressedRoot, StringComparison.Ordinal))), "선택 패치 목록이 잘못되었습니다.");
+            var all = plan.files.Concat(plan.options.SelectMany(o => o.files)).ToArray();
+            var added = plan.files.Concat(plan.options.Where(o => !o.replace).SelectMany(o => o.files)).Select(f => f.path).ToArray();
+            Storage.Require(added.Distinct(StringComparer.OrdinalIgnoreCase).Count() == added.Length, "패치 파일 목록이 중복되었습니다.");
+            // 대신 쓸 파일은 한글 패치에 있는 파일이고 원본이 같아야 한다.
+            Storage.Require(plan.options.Where(o => o.replace).SelectMany(o => o.files).All(r => plan.files.Any(f => f.path == r.path && f.size == r.size && f.sha256 == r.sha256)), "선택 패치 목록이 잘못되었습니다.");
+            foreach (var f in all)
                 Storage.Require(f.size > 0 && f.target_size > 0 && f.target_size < 0x100000000L && Hash(f.sha256) && Hash(f.target_sha256) && Hash(f.delta_sha256)
                     && Regex.IsMatch(f.delta ?? "", "^d/[0-9a-f]{16}\\.xdelta$") && !f.path.StartsWith("/"), "패치 파일 정보가 잘못되었습니다.");
             Storage.Require(plan.tools != null && plan.tools.Length == 2 && plan.tools.All(t => t != null && Hash(t.sha256)) && plan.tools.Select(t => t.path).OrderBy(n => n).SequenceEqual(new[] { "tools/exiso.exe", "tools/xdelta3.exe" }), "도구 목록이 잘못되었습니다.");
@@ -128,7 +141,14 @@ namespace THP8KoreanPatcher
             Storage.Require(source != null && source.Exists(), "원본 게임을 선택해 주세요.");
             var plan = LoadManifest(package);
             progress.Set(100);
-            foreach (var file in plan.files) RequireHash(SafePath(package, file.delta), file.delta_sha256);
+            var options = new List<PatchFile>();
+            if (outputs.GameCheats)
+            {
+                var replaced = Option(plan, GameCheats, "게임 내 치트 추가").files.ToDictionary(f => f.path, StringComparer.OrdinalIgnoreCase);
+                plan.files = plan.files.Select(f => replaced.ContainsKey(f.path) ? replaced[f.path] : f).ToArray();
+            }
+            if (outputs.NoTattoos) options.AddRange(Option(plan, NoTattoos, "플레이어 타투 제거").files);
+            foreach (var file in plan.files.Concat(options)) RequireHash(SafePath(package, file.delta), file.delta_sha256);
             releasedToolHashes = plan.tools.ToDictionary(t => Path.GetFileName(t.path), t => t.sha256, StringComparer.OrdinalIgnoreCase);
             // 도구는 파일이 있는지만 본다. 해시·버전은 미리 검사하지 않는다.
             foreach (string tool in new[] { "xdelta3.exe", outputs.Iso || outputs.God ? "exiso.exe" : null, outputs.God ? "iso2god.exe" : null }.Where(t => t != null))
@@ -139,11 +159,18 @@ namespace THP8KoreanPatcher
             using (var input = Open(source))
             {
                 Storage.Require(Match(input, plan), "지원하는 " + GameName + " 원본이 아닙니다: " + source.DisplayName + "\n변경되지 않은 원본을 사용해 주세요.");
-                return Patch(input, plan, package, outputs);
+                return Patch(input, plan, options, package, outputs);
             }
         }
 
-        private string[] Patch(DiscInput input, PatchManifest plan, string package, Outputs outputs)
+        private static PatchOption Option(PatchManifest plan, string id, string label)
+        {
+            var option = plan.options.FirstOrDefault(o => o.id == id);
+            Storage.Require(option != null, label + " 자료가 없습니다. 배포 압축 파일 전체를 해제해 주세요.");
+            return option;
+        }
+
+        private string[] Patch(DiscInput input, PatchManifest plan, List<PatchFile> options, string package, Outputs outputs)
         {
             var source = input.Source;
             string parent = source.OutputDirectory;
@@ -153,6 +180,7 @@ namespace THP8KoreanPatcher
             if (outputs.Iso || outputs.God) Storage.Require(!string.Equals(drive.DriveFormat, "FAT32", StringComparison.OrdinalIgnoreCase), "결과 ISO는 4 GB를 넘습니다. NTFS 또는 exFAT 위치에서 실행해 주세요.");
             Storage.Require(drive.AvailableFreeSpace >= required, "원본 위치(" + drive.Name + ")에 약 " + (required / (1024 * 1024 * 1024) + 1) + " GB의 여유 공간이 필요합니다.");
 
+            var results = plan.files.ToDictionary(f => f.path, f => Tuple.Create(f.target_size, f.target_sha256), StringComparer.OrdinalIgnoreCase);
             var changed = plan.files.ToDictionary(f => f.path, StringComparer.OrdinalIgnoreCase);
             var created = new List<string>();
             string work = Path.Combine(parent, ".thp8-work-" + Guid.NewGuid().ToString("N")), extracted = Path.Combine(work, "extracted");
@@ -189,7 +217,37 @@ namespace THP8KoreanPatcher
                     Storage.Require(new FileInfo(target).Length == f.target_size, "패치된 파일 크기가 다릅니다: " + f.path);
                     RequireHash(target, f.target_sha256);
                     File.Delete(original);
-                    progress.Set(5500 + 1000 * ++done / plan.files.Length);
+                    progress.Set(5500 + 500 * ++done / plan.files.Length);
+                }
+
+                // 2-1) 선택 패치: 압축을 풀어 차분을 적용하고 다시 압축한 뒤 파일 목록(TOC)의 크기를 고친다 (60% → 65%)
+                if (options.Count > 0)
+                {
+                    message("플레이어 타투 제거 적용 중 (" + options.Count + "개 파일)");
+                    string toc = SafePath(extracted, TocPath);
+                    byte[] list = File.ReadAllBytes(toc);
+                    int count = 0;
+                    foreach (var f in options)
+                    {
+                        string file = SafePath(extracted, f.path), plain = Path.Combine(work, "option.src"), next = Path.Combine(work, "option.dst");
+                        Storage.Require(File.Exists(file) && Storage.HashFile(file) == f.sha256, "지원하는 " + GameName + " 원본이 아닙니다(" + f.path + ").\n변경되지 않은 원본을 사용해 주세요.");
+                        using (var packed = new DeflateStream(File.OpenRead(file), CompressionMode.Decompress))
+                        using (var dst = new FileStream(plain, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20)) packed.CopyTo(dst, 1 << 20);
+                        RunTool("xdelta3.exe", "-d -f -s " + DeltaTool.Q(plain) + " " + DeltaTool.Q(SafePath(package, f.delta)) + " " + DeltaTool.Q(next), Path.Combine(work, "xdelta_option_" + count + ".log"));
+                        Storage.Require(new FileInfo(next).Length == f.target_size, "패치된 파일 크기가 다릅니다: " + f.path);
+                        RequireHash(next, f.target_sha256);
+                        using (var src = File.OpenRead(next))
+                        using (var packed = new DeflateStream(new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20), CompressionLevel.Optimal)) src.CopyTo(packed, 1 << 20);
+                        using (var packed = new DeflateStream(File.OpenRead(file), CompressionMode.Decompress))
+                            Storage.Require(Storage.HashStream(packed) == f.target_sha256, "다시 압축한 파일이 올바르지 않습니다: " + f.path);
+                        long size = new FileInfo(file).Length;
+                        SetToc(list, f.path.Substring(CompressedRoot.Length), f.target_size, size);
+                        results[f.path] = Tuple.Create(size, Storage.HashFile(file));
+                        File.Delete(plain); File.Delete(next);
+                        progress.Set(6000 + 500 * ++count / options.Count);
+                    }
+                    File.WriteAllBytes(toc, list);
+                    results[TocPath] = Tuple.Create((long)list.Length, Storage.Hash(list));
                 }
 
                 // 3) ISO (65% → 85%)
@@ -200,7 +258,7 @@ namespace THP8KoreanPatcher
                     string partial = Path.Combine(work, "result.iso");
                     RunTool("exiso.exe", "-q -c " + DeltaTool.Q(extracted) + " " + DeltaTool.Q(partial), Path.Combine(work, "exiso.log"));
                     progress.Set(8000); message("ISO 확인 중");
-                    VerifyIso(partial, plan);
+                    VerifyIso(partial, plan, results);
                     if (outputs.Iso)
                     {
                         iso = AvailableFile(Path.Combine(parent, source.BaseName + "_repacked.iso"));
@@ -342,7 +400,31 @@ namespace THP8KoreanPatcher
             catch { return ""; }
         }
 
-        internal static void VerifyIso(string path, PatchManifest plan)
+        // compress.toc.xen: 'TOC1', u32 개수, u32 머리 크기, 항목 16바이트 [경로 키][푼 크기][압축 크기][0] (빅 엔디언).
+        // 경로 키는 DATA/COMPRESSED 아래 경로(소문자, 역슬래시)의 CRC32에서 마지막 반전을 뺀 값이다.
+        internal static void SetToc(byte[] toc, string name, long size, long packed)
+        {
+            Storage.Require(toc.Length > 32 && toc[0] == 'T' && toc[1] == 'O' && toc[2] == 'C' && toc[3] == '1', "파일 목록(compress.toc.xen)의 형식이 다릅니다.");
+            uint key = 0xFFFFFFFF;
+            foreach (char c in name.Replace('/', '\\').ToLowerInvariant())
+            {
+                key ^= (byte)c;
+                for (int bit = 0; bit < 8; bit++) key = (key & 1) != 0 ? (key >> 1) ^ 0xEDB88320 : key >> 1;
+            }
+            long count = Big(toc, 4), at = Big(toc, 8);
+            for (long i = 0; i < count && at + 16 <= toc.Length; i++, at += 16)
+            {
+                if (Big(toc, (int)at) != key) continue;
+                PutBig(toc, (int)at + 4, (uint)size); PutBig(toc, (int)at + 8, (uint)packed);
+                return;
+            }
+            throw new InvalidDataException("파일 목록에 없는 파일입니다: " + name);
+        }
+
+        private static uint Big(byte[] b, int at) { return (uint)(b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]); }
+        private static void PutBig(byte[] b, int at, uint v) { b[at] = (byte)(v >> 24); b[at + 1] = (byte)(v >> 16); b[at + 2] = (byte)(v >> 8); b[at + 3] = (byte)v; }
+
+        internal static void VerifyIso(string path, PatchManifest plan, Dictionary<string, Tuple<long, string>> results)
         {
             using (var stream = File.OpenRead(path))
             {
@@ -350,11 +432,11 @@ namespace THP8KoreanPatcher
                 try { found = XdvdfsReader.ReadFiles(stream); }
                 catch (InvalidDataException) { throw new InvalidDataException("결과 ISO의 파일 시스템이 잘못되었습니다."); }
                 Storage.Require(GameFiles(found) == plan.file_count, "결과 ISO 파일 수가 다릅니다.");
-                foreach (var f in plan.files)
+                foreach (var f in results)
                 {
                     Tuple<long, long> entry;
-                    Storage.Require(found.TryGetValue(f.path, out entry) && entry.Item2 == f.target_size, "결과 ISO에 파일이 없거나 크기가 다릅니다: " + f.path);
-                    Storage.Require(Storage.HashRange(stream, entry.Item1, entry.Item2, null) == f.target_sha256, "결과 ISO 파일 해시가 다릅니다: " + f.path);
+                    Storage.Require(found.TryGetValue(f.Key, out entry) && entry.Item2 == f.Value.Item1, "결과 ISO에 파일이 없거나 크기가 다릅니다: " + f.Key);
+                    Storage.Require(Storage.HashRange(stream, entry.Item1, entry.Item2, null) == f.Value.Item2, "결과 ISO 파일 해시가 다릅니다: " + f.Key);
                 }
             }
         }
